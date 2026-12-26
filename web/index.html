@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>The Binding of Isaac — Save Viewer</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #CCBEBB;
+      color: #372B2D;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #isaac_canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      outline: none;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    #loading_overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #CCBEBB;
+      color: #372B2D;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      z-index: 10;
+      gap: 14px;
+    }
+
+    #loading_overlay .spinner {
+      width: 36px;
+      height: 36px;
+      border: 4px solid #E9DADF;
+      border-top-color: #B32222;
+      border-radius: 50%;
+      animation: isaac-spin 0.8s linear infinite;
+    }
+
+    @keyframes isaac-spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+  <div id="loading_overlay">
+    <div class="spinner"></div>
+    <div>INICIANDO ISAAC SAVE VIEWER (WASM)...</div>
+  </div>
+  <canvas id="isaac_canvas"></canvas>
+
+  <script type="module">
+    // Prevent browser hijacking of Isaac keyboard shortcuts (Ctrl+F, Space, F8/F9, Backspace, Tab)
+    window.addEventListener("keydown", (e) => {
+      if (
+        (e.ctrlKey && (e.key === "f" || e.key === "F")) ||
+        e.key === "Tab" ||
+        e.key === "F8" ||
+        e.key === "F9"
+      ) {
+        e.preventDefault();
+      }
+    }, { passive: false });
+
+    import init from "./pkg/isaac-save-viewer.js";
+
+    init().catch((err) => {
+      const overlay = document.getElementById("loading_overlay");
+      if (overlay) {
+        overlay.innerHTML = `<div style="color:#B32222;max-width:520px;text-align:center;padding:16px">ERROR AL CARGAR WASM:<br><br>${String(err)}</div>`;
+      }
+      console.error("Failed to initialize Isaac Save Viewer WASM:", err);
+    });
+  </script>
+</body>
+</html>

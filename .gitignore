@@ -1,0 +1,7 @@
+/target/
+/dist/
+/previews/
+/web/game_assets/
+/web/pkg/
+*.log
+.DS_Store
