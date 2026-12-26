@@ -2,7 +2,7 @@
 
 Aplicación nativa en Rust (`eframe` + `egui`) y compilada a **WebAssembly (WASM)** para visualizar partidas guardadas de **The Binding of Isaac** (*Rebirth 06R*, *Afterbirth 08R*, *AB+/Repentance 09R* y *Repentance+ 10R*), replicando 1:1 las pantallas, animaciones, tipografía pixel-art y spritesheets oficiales.
 
-**Versión Web (GitHub Pages):** https://mguevaraj.github.io/isaac-save-viewer/
+**Versión Web (GitHub Pages):** https://moisesguevara.com/isaac-save-viewer/
 
 ## Características
 
