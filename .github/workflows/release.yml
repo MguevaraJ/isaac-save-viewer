@@ -1,0 +1,190 @@
+name: Build & Publish Release (Windows + Linux AppImage)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux-appimage:
+    name: Linux x86_64 AppImage
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux GUI & AppImage dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libx11-dev libxkbcommon-dev libwayland-dev \
+            libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libgtk-3-dev libatk1.0-dev libgdk-pixbuf2.0-dev \
+            libegl1-mesa-dev libgl1-mesa-dev \
+            librsvg2-bin file squashfs-tools
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cargo cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Run tests
+        run: cargo test
+
+      - name: Build release binary
+        run: cargo build --release
+
+      - name: Package AppImage
+        run: |
+          set -euo pipefail
+          APPDIR="$PWD/AppDir"
+          rm -rf "$APPDIR"
+          mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/share/applications" "$APPDIR/usr/share/icons/hicolor/256x256/apps"
+
+          cp target/release/isaac-save-viewer "$APPDIR/usr/bin/isaac-save-viewer"
+          chmod +x "$APPDIR/usr/bin/isaac-save-viewer"
+
+          rsvg-convert -w 256 -h 256 ui/icon.svg -o "$APPDIR/isaac-save-viewer.png"
+          cp "$APPDIR/isaac-save-viewer.png" "$APPDIR/usr/share/icons/hicolor/256x256/apps/isaac-save-viewer.png"
+          cp "$APPDIR/isaac-save-viewer.png" "$APPDIR/.DirIcon"
+
+          cat > "$APPDIR/isaac-save-viewer.desktop" <<'EOF'
+          [Desktop Entry]
+          Type=Application
+          Name=Isaac Save Viewer
+          Comment=Native real-time save viewer for The Binding of Isaac (Rebirth through Repentance+)
+          Exec=isaac-save-viewer
+          Icon=isaac-save-viewer
+          Categories=Game;Utility;
+          Terminal=false
+          EOF
+          cp "$APPDIR/isaac-save-viewer.desktop" "$APPDIR/usr/share/applications/isaac-save-viewer.desktop"
+
+          cat > "$APPDIR/AppRun" <<'EOF'
+          #!/bin/sh
+          HERE="$(dirname "$(readlink -f "$0")")"
+          exec "$HERE/usr/bin/isaac-save-viewer" "$@"
+          EOF
+          chmod +x "$APPDIR/AppRun"
+
+          curl -fSL -o appimagetool.AppImage \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool.AppImage
+
+          ARCH=x86_64 ./appimagetool.AppImage --appimage-extract-and-run "$APPDIR" IsaacSaveViewer-x86_64.AppImage
+          chmod +x IsaacSaveViewer-x86_64.AppImage
+          ls -lh IsaacSaveViewer-x86_64.AppImage
+
+      - name: Upload AppImage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-appimage
+          path: IsaacSaveViewer-x86_64.AppImage
+
+  build-windows:
+    name: Windows x86_64 MSVC
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cargo cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Run tests
+        run: cargo test
+
+      - name: Build release binary
+        run: cargo build --release
+
+      - name: Package Windows binaries
+        shell: pwsh
+        run: |
+          Copy-Item target/release/isaac-save-viewer.exe isaac-save-viewer-windows-x86_64.exe
+          New-Item -ItemType Directory -Force -Path win_pkg | Out-Null
+          Copy-Item target/release/isaac-save-viewer.exe win_pkg/isaac-save-viewer.exe
+          Copy-Item README.md win_pkg/README.md
+          Compress-Archive -Path win_pkg/* -DestinationPath isaac-save-viewer-windows-x86_64.zip -Force
+          Get-ChildItem isaac-save-viewer-windows-x86_64.*
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: |
+            isaac-save-viewer-windows-x86_64.exe
+            isaac-save-viewer-windows-x86_64.zip
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-linux-appimage, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Determine release tag
+        id: tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "value=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.tag.outputs.value }}"
+          NOTES=$(cat <<'EOF'
+          ## Isaac Save Viewer — Release Nativo (Windows + Linux AppImage)
+
+          **Versión Web (sin instalación):** https://moisesguevara.com/isaac-save-viewer/
+
+          ### Descargas incluidas
+          - **Linux (x86_64 AppImage):** `IsaacSaveViewer-x86_64.AppImage` (`chmod +x IsaacSaveViewer-x86_64.AppImage && ./IsaacSaveViewer-x86_64.AppImage`)
+          - **Windows (x86_64):** `isaac-save-viewer-windows-x86_64.exe` o `isaac-save-viewer-windows-x86_64.zip`
+
+          ### Compatibilidad
+          - Lectura en tiempo real de partidas de *The Binding of Isaac* (Rebirth `06R`, Afterbirth `08R`, AB+/Repentance `09R` y Repentance+ `10R`).
+          - Auto-detección de Steam Cloud, Proton, Linux local y Windows (`Documents\My Games\Binding of Isaac*`).
+          - Room Scanner 100% offline con `log.txt`, External Item Descriptions y Ollama Vision local.
+          EOF
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+            gh release edit "$TAG" --notes "$NOTES"
+          else
+            gh release create "$TAG" release-assets/* \
+              --title "Isaac Save Viewer $TAG" \
+              --notes "$NOTES"
+          fi

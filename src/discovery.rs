@@ -170,7 +170,7 @@ fn is_backup_path(path: &Path) -> bool {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn classify_source(path: &Path) -> &'static str {
-    let low = path.to_string_lossy().to_lowercase();
+    let low = path.to_string_lossy().replace('\\', "/").to_lowercase();
     if low.contains("/userdata/") && low.contains("/250900/remote/") {
         return "Steam Cloud";
     }
@@ -179,6 +179,13 @@ fn classify_source(path: &Path) -> &'static str {
             "Proton Backup"
         } else {
             "Proton Local"
+        };
+    }
+    if low.contains("/documents/my games/binding of isaac") {
+        return if is_backup_path(path) {
+            "Windows Backup"
+        } else {
+            "Windows Local"
         };
     }
     if low.contains("/.local/share/binding of isaac") {
@@ -271,6 +278,24 @@ pub fn discover_saves(custom_paths: &[String], include_backups: bool) -> Vec<Dis
                 let name = entry.file_name().to_string_lossy().to_lowercase();
                 if name.starts_with("binding of isaac") {
                     collect_matching_files(&p, &mut seen_real, &mut candidates);
+                }
+            }
+        }
+    }
+
+    // 3b. Windows Documents/My Games/Binding of Isaac*
+    if let Some(docs) = dirs::document_dir() {
+        let my_games = docs.join("My Games");
+        if let Ok(rd) = fs::read_dir(&my_games) {
+            for entry in rd.flatten() {
+                let p = entry.path();
+                if !p.is_dir() {
+                    continue;
+                }
+                let name = entry.file_name().to_string_lossy().to_lowercase();
+                if name.starts_with("binding of isaac") {
+                    collect_matching_files(&p, &mut seen_real, &mut candidates);
+                    collect_matching_files(&p.join("save_backups"), &mut seen_real, &mut candidates);
                 }
             }
         }

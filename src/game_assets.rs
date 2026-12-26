@@ -1957,6 +1957,14 @@ pub(crate) fn find_assets_root() -> Option<PathBuf> {
             return Some(p);
         }
     }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            let p = dir.join("game_assets");
+            if p.join("ui/completion_widget.png").is_file() {
+                return Some(p);
+            }
+        }
+    }
     None
 }
 

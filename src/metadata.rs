@@ -202,16 +202,27 @@ fn parse_bvdf(data: &[u8], pos: &mut usize) -> HashMap<String, VdfVal> {
 }
 
 pub fn steam_root_candidates() -> Vec<PathBuf> {
-    let Some(home) = dirs::home_dir() else {
-        return Vec::new();
-    };
-    vec![
-        home.join(".local/share/Steam"),
-        home.join(".steam/steam"),
-        home.join(".steam/root"),
-        home.join(".var/app/com.valvesoftware.Steam/.local/share/Steam"),
-        home.join("snap/steam/common/.local/share/Steam"),
-    ]
+    let mut out = Vec::new();
+    #[cfg(target_os = "windows")]
+    {
+        for p in [
+            r"C:\Program Files (x86)\Steam",
+            r"C:\Program Files\Steam",
+            r"D:\Steam",
+            r"D:\SteamLibrary",
+            r"E:\Steam",
+        ] {
+            out.push(PathBuf::from(p));
+        }
+    }
+    if let Some(home) = dirs::home_dir() {
+        out.push(home.join(".local/share/Steam"));
+        out.push(home.join(".steam/steam"));
+        out.push(home.join(".steam/root"));
+        out.push(home.join(".var/app/com.valvesoftware.Steam/.local/share/Steam"));
+        out.push(home.join("snap/steam/common/.local/share/Steam"));
+    }
+    out
 }
 
 pub fn extra_steam_libraries(steam_root: &Path) -> Vec<PathBuf> {

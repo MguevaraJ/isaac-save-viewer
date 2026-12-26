@@ -1,3 +1,7 @@
+#![cfg_attr(
+    all(not(debug_assertions), target_os = "windows"),
+    windows_subsystem = "windows"
+)]
 //! Isaac Save Viewer — Authentic The Binding of Isaac: Repentance+ native Rust UI.
 //!
 //! Features a true 3D continuous sketchbook canvas (480x270 virtual coordinates per cell)
@@ -1629,6 +1633,11 @@ impl IsaacApp {
 #[cfg(not(target_arch = "wasm32"))]
 fn open_folder(path: &Path) {
     let dir = path.parent().unwrap_or(path);
+    #[cfg(target_os = "windows")]
+    let _ = Command::new("explorer").arg(dir).spawn();
+    #[cfg(target_os = "macos")]
+    let _ = Command::new("open").arg(dir).spawn();
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     let _ = Command::new("xdg-open").arg(dir).spawn();
 }
 

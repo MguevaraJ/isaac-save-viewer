@@ -1378,7 +1378,7 @@ fn spawn_x11_global_hotkey(tx: Sender<ScanTriggerMode>, ctx: egui::Context) -> b
 // =============================================================================
 // 3. SMART SCREENSHOT CAPTURE (Isaac Window Priority -> Active/Root Screen)
 // =============================================================================
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), not(target_os = "windows")))]
 fn find_isaac_window_id() -> Option<(String, String)> {
     let out = Command::new("xdotool")
         .args(["search", "--onlyvisible", "--name", "Binding of Isaac"])
@@ -1403,7 +1403,7 @@ fn find_isaac_window_id() -> Option<(String, String)> {
     None
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), not(target_os = "windows")))]
 fn capture_with_import(window_target: &str) -> Result<RgbaImage, String> {
     let out = Command::new("import")
         .args(["-silent", "-window", window_target, "png:-"])
@@ -1417,7 +1417,7 @@ fn capture_with_import(window_target: &str) -> Result<RgbaImage, String> {
         .map_err(|e| format!("decode png: {e}"))
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), not(target_os = "windows")))]
 fn capture_with_spectacle(fullscreen: bool) -> Result<RgbaImage, String> {
     let tmp = std::env::temp_dir().join("isaac_save_viewer_capture.png");
     let _ = fs::remove_file(&tmp);
@@ -1440,7 +1440,35 @@ fn capture_with_spectacle(fullscreen: bool) -> Result<RgbaImage, String> {
     Ok(img)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), target_os = "windows"))]
+pub fn capture_game_screenshot() -> Result<(RgbaImage, String), String> {
+    let tmp = std::env::temp_dir().join("isaac_save_viewer_capture.png");
+    let _ = fs::remove_file(&tmp);
+    let ps_path = tmp.to_string_lossy().replace('\'', "''");
+    let script = format!(
+        "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; \
+         $b=[System.Windows.Forms.SystemInformation]::VirtualScreen; \
+         $bmp=New-Object System.Drawing.Bitmap $b.Width,$b.Height; \
+         $g=[System.Drawing.Graphics]::FromImage($bmp); \
+         $g.CopyFromScreen($b.Left,$b.Top,0,0,$bmp.Size); \
+         $bmp.Save('{ps_path}',[System.Drawing.Imaging.ImageFormat]::Png); \
+         $g.Dispose(); $bmp.Dispose()"
+    );
+    let status = Command::new("powershell")
+        .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
+        .status()
+        .map_err(|e| format!("powershell error: {e}"))?;
+    if !status.success() || !tmp.is_file() {
+        return Err("NO SE PUDO CAPTURAR PANTALLA EN WINDOWS".into());
+    }
+    let img = image::open(&tmp)
+        .map(|im| im.to_rgba8())
+        .map_err(|e| format!("leer captura: {e}"))?;
+    let _ = fs::remove_file(&tmp);
+    Ok((img, "PANTALLA (WINDOWS)".into()))
+}
+
+#[cfg(all(not(target_arch = "wasm32"), not(target_os = "windows")))]
 pub fn capture_game_screenshot() -> Result<(RgbaImage, String), String> {
     if let Some((wid, wname)) = find_isaac_window_id() {
         if let Ok(img) = capture_with_import(&wid) {
@@ -1503,6 +1531,10 @@ fn find_isaac_log_path() -> Option<PathBuf> {
                 check(lib.join(sp));
             }
         }
+    }
+    if let Some(docs) = dirs::document_dir() {
+        check(docs.join("My Games/Binding of Isaac Repentance+/log.txt"));
+        check(docs.join("My Games/Binding of Isaac Repentance/log.txt"));
     }
     if let Some(home) = dirs::home_dir() {
         check(home.join(".local/share/binding of isaac repentance+/log.txt"));
