@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#18131a"/>
+  <rect x="3" y="3" width="58" height="58" rx="11" fill="none" stroke="#c84b4b" stroke-width="2.5"/>
+  <!-- Isaac head silhouette -->
+  <ellipse cx="32" cy="31" rx="20" ry="18" fill="#f0d5c8"/>
+  <!-- Tears -->
+  <path d="M21 33 v13 a3 3 0 0 0 6 0 v-13 z" fill="#5cb8ff" opacity="0.88"/>
+  <path d="M37 33 v13 a3 3 0 0 0 6 0 v-13 z" fill="#5cb8ff" opacity="0.88"/>
+  <!-- Eyes -->
+  <circle cx="24" cy="30" r="4.2" fill="#1a141a"/>
+  <circle cx="22.8" cy="28.6" r="1.4" fill="#ffffff"/>
+  <circle cx="40" cy="30" r="4.2" fill="#1a141a"/>
+  <circle cx="38.8" cy="28.6" r="1.4" fill="#ffffff"/>
+  <!-- Sad mouth -->
+  <path d="M28 40 q4 -3.5 8 0" fill="none" stroke="#1a141a" stroke-width="2.4" stroke-linecap="round"/>
+  <!-- Live green badge -->
+  <circle cx="52" cy="12" r="6" fill="#22c55e" stroke="#18131a" stroke-width="2.5"/>
+</svg>
