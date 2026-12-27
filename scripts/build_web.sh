@@ -23,6 +23,7 @@ wasm-bindgen \
 
 cp "$ROOT/web/index.html" "$OUT_DIR/index.html"
 cp "$ROOT/ui/icon.svg" "$OUT_DIR/icon.svg"
+cp "$ROOT/assets/custom_logo.png" "$OUT_DIR/custom_logo.png"
 touch "$OUT_DIR/.nojekyll"
 
 echo "[4/4] Exporting official game_assets + metadata.json + manifest.json into $OUT_DIR..."

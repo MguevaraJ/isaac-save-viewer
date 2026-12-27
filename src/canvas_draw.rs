@@ -186,9 +186,10 @@ impl<'a> EguiCanvas<'a> {
     }
 
     fn active_painter(&self) -> egui::Painter {
+        let stage = self.vp.stage_screen_rect();
         match self.clip_rect {
-            Some(r) => self.painter.with_clip_rect(r.intersect(self.vp.screen_rect)),
-            None => self.painter.clone(),
+            Some(r) => self.painter.with_clip_rect(r.intersect(stage)),
+            None => self.painter.with_clip_rect(stage),
         }
     }
 

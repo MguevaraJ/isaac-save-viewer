@@ -227,20 +227,28 @@ impl CameraViewport {
         Pos2::new(wx, wy)
     }
 
-    /// Compute the world-space rectangle currently visible on screen (with generous frustum margin).
-    pub fn visible_world_bounds(&self) -> Rect {
-        let half_w = (self.screen_rect.width() * 0.5) / (self.base_scale * self.persp_scale(-20.0));
-        let half_h = (self.screen_rect.height() * 0.5) / (self.base_scale * self.persp_scale(-20.0));
-        Rect::from_center_size(
-            self.cam_pos,
-            Vec2::new(half_w * 2.0 + 160.0, half_h * 2.0 + 120.0),
-        )
+    /// Exact `480x270` active 16:9 stage rectangle in world space centered on the camera.
+    pub fn stage_world_rect(&self) -> Rect {
+        Rect::from_center_size(self.cam_pos, Vec2::new(CELL_W, CELL_H))
     }
 
-    /// Returns `true` if a `480x270` screen cell intersects the visible camera frustum.
+    /// Exact `480x270` active 16:9 stage rectangle projected into screen pixels.
+    pub fn stage_screen_rect(&self) -> Rect {
+        self.project_rect(self.stage_world_rect(), 0.0)
+            .intersect(self.screen_rect)
+    }
+
+    /// Compute the world-space rectangle currently visible inside the 16:9 sketchbook stage.
+    /// Restricting to the `480x270` stage prevents neighboring cells from bleeding into the
+    /// left/right margins on ultra-wide (19.5:9 / 20:9 mobile landscape or 21:9) screens.
+    pub fn visible_world_bounds(&self) -> Rect {
+        Rect::from_center_size(self.cam_pos, Vec2::new(CELL_W + 16.0, CELL_H + 16.0))
+    }
+
+    /// Returns `true` if a `480x270` screen cell intersects the visible camera stage.
     pub fn is_screen_visible(&self, screen: WorldScreen) -> bool {
         let o = screen.origin();
-        let cell = Rect::from_min_size(o, Vec2::new(CELL_W, CELL_H)).expand(48.0);
+        let cell = Rect::from_min_size(o, Vec2::new(CELL_W, CELL_H));
         cell.intersects(self.visible_world_bounds())
     }
 }

@@ -1771,6 +1771,31 @@ impl eframe::App for IsaacApp {
 
         #[cfg(target_arch = "wasm32")]
         {
+            // Keep WebGL backing store synced with CSS size * DPR so Retina mobile
+            // renders at full native crispness AND touch clientX/Y matches egui points 1:1.
+            if let Some(win) = web_sys::window() {
+                let dpr = win.device_pixel_ratio();
+                if dpr > 0.0 && dpr.is_finite() {
+                    if let Some(doc) = win.document() {
+                        if let Some(el) = doc.get_element_by_id("isaac_canvas") {
+                            use wasm_bindgen::JsCast;
+                            if let Ok(canvas) = el.dyn_into::<web_sys::HtmlCanvasElement>() {
+                                let rect = canvas.get_bounding_client_rect();
+                                let want_w = (rect.width() * dpr).round().max(1.0) as u32;
+                                let want_h = (rect.height() * dpr).round().max(1.0) as u32;
+                                if canvas.width().abs_diff(want_w) > 2
+                                    || canvas.height().abs_diff(want_h) > 2
+                                {
+                                    canvas.set_width(want_w);
+                                    canvas.set_height(want_h);
+                                    ctx.request_repaint();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             if self
                 .assets
                 .poll_web_loads(ctx, &mut self.metadata, &mut self.anm2)
@@ -1790,6 +1815,8 @@ impl eframe::App for IsaacApp {
             let (done, total, ready) = self.assets.web_loading_progress();
             if !ready {
                 ctx.request_repaint();
+                let time = ctx.input(|i| i.time);
+                let boil = ((time * 4.0) as u64) % 2 == 1;
                 egui::CentralPanel::default()
                     .frame(
                         egui::Frame::new()
@@ -1797,51 +1824,162 @@ impl eframe::App for IsaacApp {
                             .inner_margin(egui::Margin::ZERO),
                     )
                     .show(ctx, |ui| {
-                        let r = ui.max_rect();
+                        let full = ui.max_rect();
                         let p = ui.painter();
+                        let s = (full.width() / 480.0).min(full.height() / 270.0).max(0.25);
+                        let stage = Rect::from_center_size(
+                            full.center(),
+                            Vec2::new(480.0 * s, 270.0 * s),
+                        );
+                        let to_scr = |wx: f32, wy: f32| -> Pos2 {
+                            Pos2::new(stage.left() + wx * s, stage.top() + wy * s)
+                        };
+
+                        // Soft warm vignette (use official menuoverlay.png the instant it arrives)
+                        if let Some(ref ov) = self.assets.menuoverlay {
+                            p.image(
+                                ov.id(),
+                                full,
+                                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                                Color32::from_rgba_unmultiplied(115, 92, 84, 98),
+                            );
+                        }
+
+                        // Exact TitleScreen custom logo shadow + bobbing top half (seamless handoff!)
                         if let Some(ref logo) = self.assets.custom_logo {
-                            let lw = (r.width() * 0.56).min(520.0);
-                            let lh = lw * (160.0 / 480.0);
-                            let lr = Rect::from_center_size(
-                                Pos2::new(r.center().x, r.center().y - 26.0),
-                                Vec2::new(lw, lh),
+                            let sh_r = Rect::from_min_max(to_scr(0.0, 2.0), to_scr(480.0, 162.0));
+                            p.image(
+                                logo.id(),
+                                sh_r,
+                                Rect::from_min_max(Pos2::new(0.0, 0.5), Pos2::new(1.0, 1.0)),
+                                Color32::WHITE,
+                            );
+                            let bob = (time as f32 * 3.2).sin() * 1.4;
+                            let lg_r = Rect::from_min_max(
+                                to_scr(0.0, -2.0 + bob),
+                                to_scr(480.0, 158.0 + bob),
                             );
                             p.image(
                                 logo.id(),
-                                lr,
+                                lg_r,
                                 Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 0.5)),
                                 Color32::WHITE,
                             );
                         }
-                        let bar_w = (r.width() * 0.42).min(360.0);
-                        let bar_h = 14.0;
-                        let bar_r = Rect::from_center_size(
-                            Pos2::new(r.center().x, r.center().y + 62.0),
-                            Vec2::new(bar_w, bar_h),
+
+                        // Authentic hand-drawn ragged paper card (`#E9DADF`) with 4fps boil + thumbtack
+                        let ink = Color32::from_rgb(55, 43, 45);
+                        let paper = Color32::from_rgb(233, 218, 223);
+                        let trough = Color32::from_rgb(212, 196, 198);
+                        let blood = Color32::from_rgb(179, 34, 34);
+                        let blood_dark = Color32::from_rgb(128, 22, 24);
+                        let shadow = Color32::from_rgba_unmultiplied(55, 43, 45, 72);
+
+                        let j = if boil { 0.8_f32 } else { -0.8_f32 };
+                        let card_pts_w: [(f32, f32); 12] = [
+                            (112.0, 174.0 + j * 0.4),
+                            (185.0, 172.5 - j * 0.5),
+                            (240.0, 174.0 + j * 0.3),
+                            (305.0, 172.0 - j * 0.4),
+                            (368.0, 174.5 + j * 0.4),
+                            (370.0 + j * 0.4, 204.0),
+                            (367.5, 238.0 - j * 0.4),
+                            (298.0, 239.5 + j * 0.5),
+                            (236.0, 237.5 - j * 0.4),
+                            (168.0, 240.0 + j * 0.4),
+                            (113.0, 237.5 - j * 0.3),
+                            (110.5 - j * 0.4, 206.0),
+                        ];
+                        let sh_poly: Vec<Pos2> = card_pts_w
+                            .iter()
+                            .map(|&(x, y)| to_scr(x + 3.0, y + 3.5))
+                            .collect();
+                        let card_poly: Vec<Pos2> =
+                            card_pts_w.iter().map(|&(x, y)| to_scr(x, y)).collect();
+                        p.add(egui::Shape::convex_polygon(
+                            sh_poly,
+                            shadow,
+                            egui::Stroke::NONE,
+                        ));
+                        p.add(egui::Shape::convex_polygon(
+                            card_poly.clone(),
+                            paper,
+                            egui::Stroke::new((1.8 * s).max(1.5), ink),
+                        ));
+
+                        // Top metal thumbtack (exact Isaac menu pin style)
+                        let pin_c = to_scr(240.0, 173.0);
+                        p.circle_filled(
+                            pin_c + Vec2::new(1.5 * s, 2.0 * s),
+                            5.2 * s,
+                            Color32::from_rgba_unmultiplied(40, 30, 30, 95),
                         );
+                        p.circle_filled(pin_c, 5.0 * s, Color32::from_rgb(132, 124, 126));
+                        p.circle_filled(
+                            pin_c - Vec2::new(1.3 * s, 1.3 * s),
+                            1.8 * s,
+                            Color32::from_rgb(218, 210, 212),
+                        );
+                        p.circle_stroke(pin_c, 5.0 * s, egui::Stroke::new((1.5 * s).max(1.2), ink));
+
+                        // Hand-inked progress bar trough + crimson ink hatched fill
                         let frac = (done as f32 / total.max(1) as f32).clamp(0.0, 1.0);
-                        p.rect_filled(bar_r, 0.0, Color32::from_rgb(233, 218, 223));
-                        let fill_r = Rect::from_min_size(
-                            bar_r.min,
-                            Vec2::new(bar_r.width() * frac, bar_r.height()),
-                        );
-                        p.rect_filled(fill_r, 0.0, Color32::from_rgb(179, 34, 34));
-                        p.rect_stroke(
-                            bar_r,
-                            0.0,
-                            egui::Stroke::new(2.0_f32, Color32::from_rgb(55, 43, 45)),
-                            egui::StrokeKind::Inside,
-                        );
-                        p.text(
-                            Pos2::new(r.center().x, bar_r.bottom() + 18.0),
-                            egui::Align2::CENTER_TOP,
-                            format!(
-                                "CARGANDO RECURSOS OFICIALES... {}%",
-                                (frac * 100.0).round() as u32
-                            ),
-                            isaac_theme::display_font(15.0),
-                            Color32::from_rgb(55, 43, 45),
-                        );
+                        let bx0 = 132.0_f32;
+                        let bx1 = 348.0_f32;
+                        let by0 = 205.0_f32;
+                        let by1 = 221.0_f32;
+                        let bar_r = Rect::from_min_max(to_scr(bx0, by0), to_scr(bx1, by1));
+                        p.rect_filled(bar_r, 0.0, trough);
+
+                        let fill_w = (bx1 - bx0) * frac;
+                        if fill_w > 1.0 {
+                            let fill_r =
+                                Rect::from_min_max(to_scr(bx0, by0), to_scr(bx0 + fill_w, by1));
+                            p.rect_filled(fill_r, 0.0, blood);
+                            // Diagonal hand-inked hatch lines inside crimson fill
+                            let mut hx = bx0 + 4.0 + if boil { 2.0 } else { 0.0 };
+                            while hx < bx0 + fill_w - 2.0 {
+                                let x_top = (hx + 5.0).min(bx0 + fill_w);
+                                p.line_segment(
+                                    [to_scr(hx, by1 - 1.0), to_scr(x_top, by0 + 1.0)],
+                                    egui::Stroke::new((1.0 * s).max(1.0), blood_dark),
+                                );
+                                hx += 9.0;
+                            }
+                        }
+
+                        // Hand-sketched irregular double border around progress bar
+                        let stroke_w = (1.6 * s).max(1.4);
+                        let corners = [
+                            to_scr(bx0 - 0.5, by0 + j * 0.35),
+                            to_scr(bx1 + 0.5, by0 - j * 0.35),
+                            to_scr(bx1 + 0.3, by1 + j * 0.35),
+                            to_scr(bx0 - 0.4, by1 - j * 0.35),
+                        ];
+                        for i in 0..4 {
+                            p.line_segment(
+                                [corners[i], corners[(i + 1) % 4]],
+                                egui::Stroke::new(stroke_w, ink),
+                            );
+                        }
+
+                        // Percentage & title using official Isaac BMFont as soon as it arrives!
+                        let pct = (frac * 100.0).round() as u32;
+                        let label = format!("CARGANDO CUADERNO... {pct}%");
+                        let text_pos = to_scr(240.0, 191.0);
+                        if let Some(ref f) = self.assets.font_hand {
+                            f.draw(p, text_pos, egui::Align2::CENTER_CENTER, &label, 0.56 * s, ink);
+                        } else if let Some(ref f) = self.assets.font_menu {
+                            f.draw(p, text_pos, egui::Align2::CENTER_CENTER, &label, 0.72 * s, ink);
+                        } else {
+                            p.text(
+                                text_pos,
+                                egui::Align2::CENTER_CENTER,
+                                &label,
+                                isaac_theme::display_font((11.5 * s).clamp(11.0, 22.0)),
+                                ink,
+                            );
+                        }
                     });
                 return;
             }
@@ -1905,8 +2043,25 @@ impl eframe::App for IsaacApp {
             .show(ctx, |ui| {
                 let full_rect = ui.max_rect();
                 let vp = self.camera.viewport(full_rect);
-                let pointer_pos = ui.input(|i| i.pointer.hover_pos());
-                let hovered_world_pos = pointer_pos.map(|p| vp.unproject_plane(p));
+                let hover_pos = ui.input(|i| i.pointer.hover_pos());
+                let click_pos = ui.input(|i| {
+                    i.events
+                        .iter()
+                        .rev()
+                        .find_map(|ev| match ev {
+                            egui::Event::PointerButton {
+                                pos,
+                                pressed: false,
+                                ..
+                            } => Some(*pos),
+                            _ => None,
+                        })
+                        .or_else(|| i.pointer.interact_pos())
+                        .or_else(|| i.pointer.press_origin())
+                        .or_else(|| i.pointer.hover_pos())
+                        .or_else(|| i.pointer.latest_pos())
+                });
+                let hovered_world_pos = hover_pos.map(|p| vp.unproject_plane(p));
 
                 let hits: Vec<Hitbox> = {
                     let snap = WorldSnapshot {
@@ -1986,7 +2141,7 @@ impl eframe::App for IsaacApp {
                 let clicked_secondary = ui.input(|i| i.pointer.secondary_clicked());
                 let mut any_hover = false;
 
-                if let Some(p_scr) = pointer_pos {
+                if let Some(p_scr) = hover_pos {
                     for h in &sorted_hits {
                         let s_rect = vp.project_rect(h.world_rect, h.wz);
                         if s_rect.contains(p_scr) {
@@ -2012,14 +2167,26 @@ impl eframe::App for IsaacApp {
                             if let Some(ref ha) = h.hover_action {
                                 pending_hover = Some(ha.clone());
                             }
-                            if clicked_primary {
-                                pending_click = Some(h.action.clone());
-                            } else if clicked_secondary {
-                                if let Some(ref sp) = h.secondary_path {
-                                    pending_secondary = Some(sp.clone());
-                                }
-                            }
                             break;
+                        }
+                    }
+                }
+
+                // Touch-safe click hit-testing (uses interact_pos/latest_pos so mobile taps always register!)
+                if clicked_primary || clicked_secondary {
+                    if let Some(p_scr) = click_pos {
+                        for h in &sorted_hits {
+                            let s_rect = vp.project_rect(h.world_rect, h.wz);
+                            if s_rect.contains(p_scr) {
+                                if clicked_primary {
+                                    pending_click = Some(h.action.clone());
+                                } else if clicked_secondary {
+                                    if let Some(ref sp) = h.secondary_path {
+                                        pending_secondary = Some(sp.clone());
+                                    }
+                                }
+                                break;
+                            }
                         }
                     }
                 }
